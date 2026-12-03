@@ -57,6 +57,7 @@ module wt_dcache
 
     // Invalidation request from AXI-ACE
     input  logic                           mem_inv_req_i,
+    input  logic                           snoop_observe_i,  // Discard stale fills throughout both CPU snoop phases.
     input  logic [CVA6Cfg.PLEN-1:0]        mem_inv_addr_i,
     output logic                           mem_inv_ack_o
 );
@@ -188,7 +189,7 @@ module wt_dcache
       .miss_rtrn_vld_o(miss_rtrn_vld),
       .miss_rtrn_id_o (miss_rtrn_id),
       // invalidate
-      .snoop_valid_i     (mem_inv_req_i),
+      .snoop_valid_i     (snoop_observe_i),
       .snoop_paddr_i     (mem_inv_addr_i),
       .inv_req_i         (inv_req),
       .inv_ack_o      (inv_ack),
