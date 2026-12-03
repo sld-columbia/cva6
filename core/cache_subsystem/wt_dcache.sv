@@ -188,7 +188,9 @@ module wt_dcache
       .miss_rtrn_vld_o(miss_rtrn_vld),
       .miss_rtrn_id_o (miss_rtrn_id),
       // invalidate
-      .inv_req_i      (inv_req),
+      .snoop_valid_i     (mem_inv_req_i),
+      .snoop_paddr_i     (mem_inv_addr_i),
+      .inv_req_i         (inv_req),
       .inv_ack_o      (inv_ack),
       // from writebuffer
       .tx_paddr_i     (tx_paddr),
