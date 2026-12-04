@@ -58,6 +58,8 @@ module wt_dcache_missunit
     output logic [NumPorts-1:0] miss_rtrn_vld_o,
     output logic [CVA6Cfg.MEM_TID_WIDTH-1:0]                  miss_rtrn_id_o,     // only used for writes, set to zero for reads
     // from invalidate unit
+    input  logic snoop_valid_i,
+    input  logic [CVA6Cfg.PLEN-1:0] snoop_paddr_i,
     input  dcache_inval_t                                     inv_req_i,
     output logic                                              inv_ack_o,
     // from writebuffer
@@ -421,7 +423,7 @@ module wt_dcache_missunit
         default: begin
         end
       endcase
-    end else if (inv_req_i.vld) begin // if (mem_rtrn_vld_i)
+    end else if (inv_req_i.vld && !flush_en) begin // if (mem_rtrn_vld_i)
        // Give priority to memory responses over invalidate requests from AXI
        inv_vld = 1'b1;
        inv_ack = 1'b1;
@@ -471,8 +473,23 @@ module wt_dcache_missunit
   assign wr_cl_user_o = mem_rtrn_i.user;
   assign wr_cl_data_be_o = (cl_write_en) ? '1 : '0;// we only write complete cachelines into the memory
 
-  // only non-NC responses write to the cache
-  assign cl_write_en = load_ack & ~mshr_q.nc;
+  // The processor may already be waiting for this load while L2 is
+  // handling the peer invalidation. Return its data without reinstalling
+  // a line whose snoop arrived before the fill completed.
+  logic snoop_hits_mshr, discard_fill_q;
+  assign snoop_hits_mshr = snoop_valid_i &&
+      snoop_paddr_i[CVA6Cfg.PLEN-1:CVA6Cfg.DCACHE_OFFSET_WIDTH] ==
+      mshr_q.paddr[CVA6Cfg.PLEN-1:CVA6Cfg.DCACHE_OFFSET_WIDTH];
+  always_ff @(posedge clk_i or negedge rst_ni) begin
+    if (!rst_ni) discard_fill_q <= 1'b0;
+    else if (mshr_allocate)
+      discard_fill_q <= snoop_valid_i &&
+          snoop_paddr_i[CVA6Cfg.PLEN-1:CVA6Cfg.DCACHE_OFFSET_WIDTH] ==
+          mshr_d.paddr[CVA6Cfg.PLEN-1:CVA6Cfg.DCACHE_OFFSET_WIDTH];
+    else if (load_ack) discard_fill_q <= 1'b0;
+    else if (mshr_vld_q && snoop_hits_mshr) discard_fill_q <= 1'b1;
+  end
+  assign cl_write_en = load_ack && !mshr_q.nc && !discard_fill_q && !snoop_hits_mshr;
 
   ///////////////////////////////////////////////////////
   // main control logic for generating tx
